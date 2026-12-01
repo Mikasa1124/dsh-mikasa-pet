@@ -1,0 +1,7 @@
+node_modules/
+diag.log
+*.tgz
+wip/
+backup/
+tmp-*.png
+*.tmp
