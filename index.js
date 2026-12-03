@@ -462,6 +462,19 @@ function toMessages(raw) {
   });
 }
 
+/** 兜底时把现场压缩成一句人话，缀在台词后面，聊天框里直接可见。 */
+function fallbackReason(finish, seen, text, reasoning) {
+  const parts = [];
+  if (finish) {
+    parts.push("finish=" + finish.kind);
+    if (finish.failure && finish.failure.message) parts.push(String(finish.failure.message).slice(0, 90));
+    if (finish.failure && finish.failure.code) parts.push("code=" + finish.failure.code);
+  } else parts.push("没有 finish 分片");
+  const keys = Object.keys(seen || {});
+  parts.push("分片 " + (keys.length ? keys.map((k) => k + ":" + seen[k]).join(" ") : "一个都没收到"));
+  parts.push("正文" + text.length + "字 思考" + reasoning.length + "字");
+  return parts.join(" · ");
+}
 async function chat(ctx, request) {
   let payload;
   try {
@@ -469,7 +482,7 @@ async function chat(ctx, request) {
   } catch {
     throw new Error('invalid JSON body');
   }
-  const messages = toMessages(payload && payload.messages);
+  let messages = toMessages(payload && payload.messages);
   const warmth = warmthOf(payload);
   const system = systemFor(warmth);
   const llm = ctx.get('llm');
@@ -481,6 +494,12 @@ async function chat(ctx, request) {
   if (!route || !route.provider || !route.model) {
     throw new Error('no model selected in DSH settings');
   }
+
+  // assistant 历史必须带 source：否则 dsh-llm-pi-ai 的 toPiAssistant() 会读 undefined.replayState 崩掉。
+  // 不带 replayState 就能走它的 foreignAssistant() 降级路径（provider 中立的历史）。
+  messages = messages.map((m) => (m.role === 'assistant'
+    ? { ...m, source: { kind: 'model', provider: route.provider, model: route.model } }
+    : m));
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
@@ -520,7 +539,9 @@ async function chat(ctx, request) {
         if (kind === 'text-delta') text += chunk.text || '';
         else if (kind === 'reasoning-delta') reasoning += chunk.text || '';
         else if (kind === 'usage') usage = chunk.usage;
-        else if (kind === 'finish') finish = chunk.finish;
+        // DSH 的分片把结束原因放在 reason 上：{type:'finish', reason:{kind,failure}}。
+        // 只读 chunk.finish 永远拿到 undefined，于是 provider 报错被吞掉、只剩兜底台词。
+        else if (kind === 'finish') finish = chunk.reason || chunk.finish || null;
       }
       return { text, reasoning, usage, finish, seen };
     } finally {
@@ -552,16 +573,32 @@ async function chat(ctx, request) {
     }
 
     const { usage, finish, reasoning, seen } = out;
-    if (finish && finish.kind === 'error') throw new Error((finish.failure && finish.failure.message) || 'model error');
+    if (finish && finish.kind === 'error') {
+      diagLog({
+        ev: 'chat-error', provider: route.provider, model: route.model,
+        finishKind: finish.kind,
+        failure: (finish.failure && finish.failure.message) || null,
+        reasoningChars: reasoning.length, textChars: out.text.length, seen,
+      });
+      throw new Error((finish.failure && finish.failure.message) || 'model error');
+    }
     if (finish && finish.kind === 'aborted') throw new Error('aborted');
 
     const reply = out.text.trim();
-    if (reply) return { reply, usage, provider: route.provider, model: route.model };
+    if (reply) {
+      diagLog({ ev: 'chat-ok', provider: route.provider, model: route.model, textChars: reply.length, seen });
+      return { reply, usage, provider: route.provider, model: route.model };
+    }
 
-    // 还是空的：用兜底台词顶上，把现场信息带回去
+    // 还是空的：用兜底台词顶上，同时把现场写进日志（seen 是收到的分片类型计数）
+    diagLog({
+      ev: 'chat-fallback', provider: route.provider, model: route.model,
+      finishKind: finish && finish.kind, seen,
+      reasoningChars: reasoning.length, textChars: out.text.length,
+    });
     const seed = messages.length ? String(messages[messages.length - 1].content[0].text).length : 0;
     return {
-      reply: CHAT_FALLBACK_LINES[seed % CHAT_FALLBACK_LINES.length],
+      reply: CHAT_FALLBACK_LINES[seed % CHAT_FALLBACK_LINES.length] + '〔' + fallbackReason(finish, seen, out.text, reasoning) + '〕',
       fallback: true,
       usage,
       provider: route.provider,

@@ -100,6 +100,13 @@ bundle-exec → factory → inject → register → rendered → visible
 
 ## 更新记录
 
+**0.1.1**
+
+- 修：`finish` 分片读错字段。DSH 发的是 `{ type: 'finish', reason: { kind, failure } }`，代码读的却是 `chunk.finish`，永远是 `undefined` —— 适配器出错时并不抛异常，只产出这个终结分片，于是 `finish.kind === 'error'` 的判断形同死代码，任何 provider 报错都被伪装成兜底台词「……嗯。」。
+- 修：assistant 历史缺 `source` 元数据，第二句起必崩。`RequestMessage` 的 assistant 分支要求 `source`，而 `dsh-llm-pi-ai` 的 `toPiAssistant()` 和 `dsh-llm` 的 `forAdapter()` 都没有空值保护（`const source = message.source; if (source.replayState === undefined)`）→ `TypeError: Cannot read properties of undefined (reading 'replayState')`。补上 `{ kind: 'model', provider, model }` 后会走它们设计好的 `foreignAssistant()` 降级路径（provider 中立历史）。
+- 新：兜底台词后面缀上现场（`finish=` / `failure` / 收到的分片类型计数 / 正文字数），聊天框里直接可见，不必翻日志。
+- 新：`chat-ok` / `chat-error` / `chat-fallback` 三类事件写进 `diag.log`，带 `seen`（分片类型计数）。
+
 **0.1.0**
 
 - 初版：拖动惯性 / 边缘吸附 / 撞墙晕眩、三段热区反应、双击睡觉、滚轮缩放、专注计时、今日用量、聊天、温度滑块。

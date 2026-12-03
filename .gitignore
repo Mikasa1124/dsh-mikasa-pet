@@ -5,3 +5,5 @@ wip/
 backup/
 tmp-*.png
 *.tmp
+*.bak-*
+*.tmp-*
