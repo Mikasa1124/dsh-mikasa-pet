@@ -1,5 +1,7 @@
 # 三笠桌宠 · dsh-mikasa-pet
 
+[English](./README.en.md) | 中文
+
 给 DeepSeek Harness（DSH）桌面端用的像素桌宠。角色是《进击的巨人》的三笠·阿克曼。
 
 挂在 DSH 的 `shell.overlay` 槽位上，跟主界面解耦：能拖、能摸头、会眨眼、会晕、会说话，还能用当前选中的模型跟她聊天（消耗你自己的 token）、实时显示今天的 token 用量。
