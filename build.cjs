@@ -25,7 +25,10 @@ if (out.includes('__BUST__') || out.includes('__FACES__')) {
   throw new Error('placeholder left in output');
 }
 
-fs.writeFileSync(path.join(dir, 'client.js'), out, 'utf8');
+// 统一 LF 写出：模板在 Windows 上可能带 CRLF，混进产物后
+// 「构建产物与提交一致」这条 CI 检查会永远失败，也分不清是不是忘了跑构建。
+const lf = out.split('\r\n').join('\n');
+fs.writeFileSync(path.join(dir, 'client.js'), lf, 'utf8');
 const faceBytes = faceFiles.reduce((s, f) => s + fs.statSync(path.join(sprites, f)).size, 0);
 console.log(
   'client.js', (out.length / 1024).toFixed(1), 'KB',

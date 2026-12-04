@@ -1,0 +1,32 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 不需要装任何依赖：宿主只用 node 内置模块，客户端只用宿主注入的 react。
+      # build 把 sprites/*.png 内联成 base64 产出单文件 client.js；
+      # selftest 校验槽位注册、渲染结构与交互事件。
+      - name: Build
+        run: node build.cjs
+
+      - name: Self-test
+        run: node selftest.cjs
+
+      # 构建产物必须与提交一致，否则说明有人改了模板/贴图却忘了跑 build
+      - name: Bundle is up to date
+        run: |
+          node build.cjs > /dev/null
+          git diff --exit-code -- client.js

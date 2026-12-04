@@ -1,0 +1,13 @@
+# 统一 LF 入库。Windows 工作区写出来是 CRLF，不加这个每次提交都刷一堆
+# "LF will be replaced by CRLF" 警告，CI 上的产物 diff 也永远不干净。
+* text=auto eol=lf
+
+*.js   text eol=lf
+*.cjs  text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.yml  text eol=lf
+*.md   text eol=lf
+
+# 贴图必须按二进制处理，否则行尾转换会直接毁掉 PNG
+*.png binary
